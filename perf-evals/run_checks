@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -z "${PERF_EVAL_CHROME:-}" ]; then
+    uv run --locked --project "$here" playwright install chromium >/dev/null
+fi
+exec uv run --locked --project "$here" python "$here/runner.py" "$@"

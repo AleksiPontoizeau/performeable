@@ -1,0 +1,376 @@
+{
+  "window": {
+    "start_inclusive": "2026-10-06T23:27:36.633+02:00",
+    "end_inclusive": "2026-12-05T22:27:36.633+01:00",
+    "timezone": "Europe/Paris",
+    "duration_days": 60,
+    "end_basis": "The timestamp of the request for this audit."
+  },
+  "method": {
+    "inclusion": "A user message or distinct spoken utterance that rejects or revises existing work, contradicts an answer, reissues an instruction, or reports taking over or correcting a step. Revised preferences count when the user asks for an existing result to change.",
+    "exclusions": "First-time requirements, ordinary progress checks, approvals, answers that only choose among new options, scheduler prompts, transcript replays, newly requested runs of already completed tasks and withdrawn content are excluded. Repeated requests count separately when logged as separate user interventions.",
+    "unit": "Each intervention is assigned one primary pattern. A message can refer to multiple issues. Repeats after first is the count in that pattern minus one.",
+    "quotations": "my_correction and additional_quotes contain verbatim excerpts of user inputs, question-panel answers or logged speech. Each string is a separate contiguous passage. Supplied replacement copy is identified where relevant. Forwarded feedback and interface evidence are separately attributed.",
+    "attribution": "Agent actions are descriptions of the exchange. Completed actions are described as recorded at the time. Reports made by the agent or the user reflect what that speaker said in the chat. A request to change a delivered result can reflect a changed preference.",
+    "repository": "repo is the relevant owner/repository or a transcript-confirmed local Git path. It is null for non-repository tasks and when no repository was established. workspace is the recorded working directory. When an unrelated repository was open, source.session_repo identifies it.",
+    "source_locations": "Paths are relative to source_root. Lines are one-based in the decompressed JSONL. Nearby user and agent entries are context references. Spoken utterances in a transcript tail can share one source line and timestamp.",
+    "ordering": "Corrections are chronological. Patterns are sorted by descending count, then alphabetically for ties."
+  },
+  "total": 676,
+  "rate_definition": "count × 7 / elapsed days. Comparisons use unrounded rates.",
+  "source_sha256": "304a2036282d3a75a6904f8d3905469d473872233238b0970d6d2f515837eadf",
+  "patterns": [
+    {
+      "id": "reference",
+      "pattern": "Match the supplied visual reference",
+      "count": 50,
+      "per_week": 5.83333333,
+      "rule": "Compare the rendered result directly with the supplied reference before sharing it.",
+      "check": "visual",
+      "instruction": "When I supply a visual reference, compare the rendered result with it at the same size and check the details I pointed out."
+    },
+    {
+      "id": "scope",
+      "pattern": "Stay on the requested task",
+      "count": 42,
+      "per_week": 4.9,
+      "rule": "Check that the proposed work answers the task the user actually delegated.",
+      "check": "code",
+      "instruction": "Keep the work within the project, deliverable and file boundaries I specified."
+    },
+    {
+      "id": "layout",
+      "pattern": "Correct spacing, alignment and placement",
+      "count": 36,
+      "per_week": 4.2,
+      "rule": "Check the rendered positions, alignment and spacing at the size the user will see.",
+      "check": "code",
+      "instruction": "Inspect the gaps, alignment and placement I called out at each affected viewport size."
+    },
+    {
+      "id": "flow",
+      "pattern": "Make the interaction behave as requested",
+      "count": 33,
+      "per_week": 3.85,
+      "rule": "Exercise the exact gesture and resulting state the user expects.",
+      "check": "code",
+      "instruction": "Test the exact gesture I requested from the stated starting point and verify the resulting state."
+    },
+    {
+      "id": "brand",
+      "pattern": "Use the right brand colors, type and assets",
+      "count": 33,
+      "per_week": 3.85,
+      "rule": "Take colors, type and assets from the approved brand source and check them in context.",
+      "check": "code",
+      "instruction": "Use the project’s approved colors, type and assets, and check how they render in the finished work."
+    },
+    {
+      "id": "coverage",
+      "pattern": "Apply the change to every requested case",
+      "count": 30,
+      "per_week": 3.5,
+      "rule": "Check every named page, account, item or output before reporting coverage.",
+      "check": "code",
+      "instruction": "Verify every page, role, account or item I explicitly included before reporting coverage."
+    },
+    {
+      "id": "facts",
+      "pattern": "Use the user's actual facts and constraints",
+      "count": 28,
+      "per_week": 3.26666667,
+      "rule": "Check known facts about the user and the task before relying on an assumption.",
+      "check": "count-only",
+      "instruction": "Use my latest correction for personal facts and constraints, and verify any fact that may have changed."
+    },
+    {
+      "id": "finish",
+      "pattern": "Carry the task through the final action",
+      "count": 26,
+      "per_week": 3.03333333,
+      "rule": "Complete the authorized final step and verify its result before handing back.",
+      "check": "count-only",
+      "instruction": "Carry the work through the final action I authorized and verify its outcome where it takes effect."
+    },
+    {
+      "id": "repeat",
+      "pattern": "Respond to a reissued instruction",
+      "count": 22,
+      "per_week": 2.56666667,
+      "rule": "Treat a repeated request as outstanding and address the latest version.",
+      "check": "count-only",
+      "instruction": "When I repeat an instruction, address the outstanding part using my latest wording."
+    },
+    {
+      "id": "tone",
+      "pattern": "Match the user's voice and the audience",
+      "count": 21,
+      "per_week": 2.45,
+      "rule": "Use the requested register and the real relationship between sender and reader.",
+      "check": "count-only",
+      "instruction": "When writing for me, match my examples, my relationship to the reader and the purpose of the message."
+    },
+    {
+      "id": "rewrite",
+      "pattern": "Use the user's replacement text or asset",
+      "count": 20,
+      "per_week": 2.33333333,
+      "rule": "Apply the user's replacement to the specified target and verify the resulting version."
+    },
+    {
+      "id": "clutter",
+      "pattern": "Remove unwanted copy, controls or decoration",
+      "count": 19,
+      "per_week": 2.21666667,
+      "rule": "Keep the elements the user needs and remove the ones they have asked to drop."
+    },
+    {
+      "id": "clarity",
+      "pattern": "Explain the result or next action clearly",
+      "count": 18,
+      "per_week": 2.1,
+      "rule": "Explain what the result means and what the user needs to do next in their own terms."
+    },
+    {
+      "id": "status",
+      "pattern": "Distinguish actual state from assumptions",
+      "count": 17,
+      "per_week": 1.98333333,
+      "rule": "Report the specific observed state and distinguish it from pending or inferred outcomes."
+    },
+    {
+      "id": "evidence",
+      "pattern": "Substantiate the claim with the right evidence",
+      "count": 17,
+      "per_week": 1.98333333,
+      "rule": "Check the claim against the source that can establish it and identify any uncertainty."
+    },
+    {
+      "id": "images",
+      "pattern": "Choose and render suitable imagery",
+      "count": 16,
+      "per_week": 1.86666667,
+      "rule": "Inspect the final image for subject, clarity, detail and fit in its intended placement."
+    },
+    {
+      "id": "audience",
+      "pattern": "Target the right person or use case",
+      "count": 16,
+      "per_week": 1.86666667,
+      "rule": "Use the actual recipient, decision-maker or use case when choosing content and contacts."
+    },
+    {
+      "id": "specific",
+      "pattern": "Make the advice or content concrete",
+      "count": 15,
+      "per_week": 1.75,
+      "rule": "Replace broad advice with the exact example, decision or next action the user needs."
+    },
+    {
+      "id": "takeover",
+      "pattern": "Account for work the user completed personally",
+      "count": 14,
+      "per_week": 1.63333333,
+      "rule": "Verify the user's completed step and continue from its actual state."
+    },
+    {
+      "id": "wording",
+      "pattern": "Change the specific wording requested",
+      "count": 14,
+      "per_week": 1.63333333,
+      "rule": "Use the requested wording and verify it in the final rendered context."
+    },
+    {
+      "id": "motion",
+      "pattern": "Match the requested animation or pacing",
+      "count": 14,
+      "per_week": 1.63333333,
+      "rule": "Compare pace, transitions and motion against the reference in the actual playback."
+    },
+    {
+      "id": "preserve",
+      "pattern": "Preserve approved work during revisions",
+      "count": 14,
+      "per_week": 1.63333333,
+      "rule": "Make the requested change on top of the approved version, including the user's edits."
+    },
+    {
+      "id": "format",
+      "pattern": "Deliver in the requested format or location",
+      "count": 11,
+      "per_week": 1.28333333,
+      "rule": "Provide the complete result in the form and location where the user needs to use it."
+    },
+    {
+      "id": "recurrence",
+      "pattern": "Fix or revisit a recurring failure",
+      "count": 11,
+      "per_week": 1.28333333,
+      "rule": "Check what caused the problem to return and verify the remedy beyond the immediate cleanup."
+    },
+    {
+      "id": "disclosure",
+      "pattern": "Respect what can be disclosed",
+      "count": 11,
+      "per_week": 1.28333333,
+      "rule": "Check the intended audience and explicitly excluded details before sending or publishing."
+    },
+    {
+      "id": "cadence",
+      "pattern": "Honor the agreed publishing cadence",
+      "count": 10,
+      "per_week": 1.16666667,
+      "rule": "Check each scheduled edition against the live publication and indexing records."
+    },
+    {
+      "id": "browser",
+      "pattern": "Use the intended signed-in browser or device",
+      "count": 10,
+      "per_week": 1.16666667,
+      "rule": "Use the requested signed-in browser and identify any specific device or session limitation."
+    },
+    {
+      "id": "account",
+      "pattern": "Use the right account, identity or workspace",
+      "count": 10,
+      "per_week": 1.16666667,
+      "rule": "Verify the active account, recipient, role or workspace before acting."
+    },
+    {
+      "id": "concise",
+      "pattern": "Shorten the answer or deliverable",
+      "count": 9,
+      "per_week": 1.05,
+      "rule": "Keep the details the audience needs and fit the requested length or response time."
+    },
+    {
+      "id": "research",
+      "pattern": "Use context already available to the agent",
+      "count": 8,
+      "per_week": 0.93333333,
+      "rule": "Check the relevant files, history or first-party source before asking the user for known information."
+    },
+    {
+      "id": "naming",
+      "pattern": "Use the intended name or label",
+      "count": 8,
+      "per_week": 0.93333333,
+      "rule": "Check the product, project or role name against the wording the user specified."
+    },
+    {
+      "id": "pricing",
+      "pattern": "Reconcile price, scope and buyer constraints",
+      "count": 7,
+      "per_week": 0.81666667,
+      "rule": "Test the proposed price against the user's margin, market or buyer constraints."
+    },
+    {
+      "id": "channel",
+      "pattern": "Work in the requested tool or channel",
+      "count": 7,
+      "per_week": 0.81666667,
+      "rule": "Use the specified application or channel for the task."
+    },
+    {
+      "id": "schedule",
+      "pattern": "Apply the specified time and frequency",
+      "count": 6,
+      "per_week": 0.7,
+      "rule": "Use the requested timezone, date and frequency and verify the effective schedule."
+    },
+    {
+      "id": "accuracy",
+      "pattern": "Correct an answer or calculation",
+      "count": 6,
+      "per_week": 0.7,
+      "rule": "Recheck the reasoning and the requested interpretation against the underlying evidence."
+    },
+    {
+      "id": "language",
+      "pattern": "Use the requested language throughout",
+      "count": 6,
+      "per_week": 0.7,
+      "rule": "Use the requested language across the full deliverable, including labels and public copy."
+    },
+    {
+      "id": "ordering",
+      "pattern": "Use the requested order or structure",
+      "count": 6,
+      "per_week": 0.7,
+      "rule": "Organize the elements around the sequence or ranking the user asked for."
+    },
+    {
+      "id": "approval",
+      "pattern": "Keep work in draft until the user can review it",
+      "count": 5,
+      "per_week": 0.58333333,
+      "rule": "Respect the user's review boundary before spending credits, sending or submitting."
+    },
+    {
+      "id": "preview",
+      "pattern": "Open a usable preview at the right place",
+      "count": 5,
+      "per_week": 0.58333333,
+      "rule": "Open the requested version and confirm the user can see the intended starting state."
+    },
+    {
+      "id": "outreach",
+      "pattern": "Respect outreach limits for each contact",
+      "count": 5,
+      "per_week": 0.58333333,
+      "rule": "Apply each contact's current channel, follow-up status and stop instruction."
+    },
+    {
+      "id": "audio",
+      "pattern": "Correct the audio edit or transition",
+      "count": 4,
+      "per_week": 0.46666667,
+      "rule": "Listen to the exact transition and adjust the beat, phrase or tail the user identified."
+    },
+    {
+      "id": "diagnosis",
+      "pattern": "Diagnose the symptom the user actually observed",
+      "count": 3,
+      "per_week": 0.35,
+      "rule": "Identify the exact symptom and reproduce it before attributing a cause."
+    },
+    {
+      "id": "distinct",
+      "pattern": "Give each audience or feature a distinct treatment",
+      "count": 3,
+      "per_week": 0.35,
+      "rule": "Give each page its own examples, composition or behavior to reflect what it explains."
+    },
+    {
+      "id": "parity",
+      "pattern": "Keep related versions consistent",
+      "count": 3,
+      "per_week": 0.35,
+      "rule": "Compare the actual versions or surfaces side by side and reconcile differences."
+    },
+    {
+      "id": "files",
+      "pattern": "Return a usable file that opens correctly",
+      "count": 3,
+      "per_week": 0.35,
+      "rule": "Check the actual file in the application and workflow where the user will open it."
+    },
+    {
+      "id": "process",
+      "pattern": "Use the requested level of collaboration",
+      "count": 3,
+      "per_week": 0.35,
+      "rule": "Adjust how much to discuss or execute to the user's stated preference for this task."
+    },
+    {
+      "id": "release",
+      "pattern": "Verify the deployed result",
+      "count": 1,
+      "per_week": 0.11666667,
+      "rule": "Check the deployment the user actually received and reconcile conflicting release signals."
+    }
+  ],
+  "sessions": 168,
+  "session_definition": "Distinct user-origin chats with at least one eligible user input in the window, including chats with zero corrections.",
+  "classifier_model": "gpt-6.2-sol"
+}

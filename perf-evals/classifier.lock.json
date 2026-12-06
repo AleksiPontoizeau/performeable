@@ -1,0 +1,10 @@
+{
+  "model": "gpt-6.2-sol",
+  "sha256": {
+    "baseline.json": "3d86dd7a9f1b0b3af9ed130f65eeef81dae3432a96b46a1e2fe1cca207c4e2c1",
+    "review_turns.py": "29b03558ff28ffa47b95b853c552fa49c4b061f9b2d4b6bc2e49dd5353a64605",
+    "transcripts.py": "791a7c6c96c2bac6fd8b15ae63fd7789859b87368b2232b83140d42469aa3d7c",
+    "model_review.py": "50125616864829d616525df5d43902aa2d906fedefebe5c6e94642a15c2c1bd9",
+    "recount.py": "afc0064cedc9d0a635b8a6d8520dd51d4439d409f93beb844817dd1fcf053903"
+  }
+}

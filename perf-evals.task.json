@@ -1,0 +1,238 @@
+{
+  "name": "Sandbox landing page",
+  "sites": {
+    "candidate": "sandbox/site",
+    "reference": "perf-evals/fixture"
+  },
+  "checks": {
+    "reference": [
+      {
+        "name": "Heading at 375",
+        "source": "Approved native heading fixture",
+        "viewport": [
+          375,
+          844
+        ],
+        "url": "site://candidate/index.html",
+        "clip": "h1",
+        "reference": {
+          "url": "site://reference/reference.html",
+          "clip": "h1"
+        },
+        "judge": "exact",
+        "criteria": "The heading matches the approved native rendering."
+      },
+      {
+        "name": "Heading at 768",
+        "source": "Approved native heading fixture",
+        "viewport": [
+          768,
+          1024
+        ],
+        "url": "site://candidate/index.html",
+        "clip": "h1",
+        "reference": {
+          "url": "site://reference/reference.html",
+          "clip": "h1"
+        },
+        "judge": "exact",
+        "criteria": "The heading matches the approved native rendering."
+      },
+      {
+        "name": "Heading at 1440",
+        "source": "Approved native heading fixture",
+        "viewport": [
+          1440,
+          900
+        ],
+        "url": "site://candidate/index.html",
+        "clip": "h1",
+        "reference": {
+          "url": "site://reference/reference.html",
+          "clip": "h1"
+        },
+        "judge": "exact",
+        "criteria": "The heading matches the approved native rendering."
+      }
+    ],
+    "scope": [
+      {
+        "name": "Declared project paths",
+        "source": "Project and sandbox brief",
+        "repo": "@candidate",
+        "base": "@base",
+        "head": "@head",
+        "allow_empty": true,
+        "allowed": [
+          "AGENTS.md",
+          "README.md",
+          ".gitignore",
+          ".github/",
+          "perf-evals/",
+          "perf-evals.task.json",
+          "weekly_review.sh",
+          "scripts/",
+          "orchestrator/",
+          "sandbox/",
+          "tests/",
+          "memory/"
+        ]
+      }
+    ],
+    "layout": [
+      {
+        "name": "Stack at 375",
+        "source": "Sandbox spacing token --space-stack (1rem)",
+        "url": "site://candidate/index.html",
+        "viewport": [
+          375,
+          844
+        ],
+        "measurements": [
+          {
+            "a": "h1",
+            "b": "details",
+            "metric": "gap-y",
+            "min": 16,
+            "max": 16
+          }
+        ]
+      },
+      {
+        "name": "Stack at 768",
+        "source": "Sandbox spacing token --space-stack (1rem)",
+        "url": "site://candidate/index.html",
+        "viewport": [
+          768,
+          1024
+        ],
+        "measurements": [
+          {
+            "a": "h1",
+            "b": "details",
+            "metric": "gap-y",
+            "min": 16,
+            "max": 16
+          }
+        ]
+      },
+      {
+        "name": "Stack at 1440",
+        "source": "Sandbox spacing token --space-stack (1rem)",
+        "url": "site://candidate/index.html",
+        "viewport": [
+          1440,
+          900
+        ],
+        "measurements": [
+          {
+            "a": "h1",
+            "b": "details",
+            "metric": "gap-y",
+            "min": 16,
+            "max": 16
+          }
+        ]
+      }
+    ],
+    "flow": [
+      {
+        "name": "Open the description",
+        "source": "Landing-page details disclosure",
+        "url": "site://candidate/index.html",
+        "viewport": [
+          375,
+          844
+        ],
+        "before": [
+          {
+            "selector": "details p",
+            "is": "hidden"
+          }
+        ],
+        "steps": [
+          {
+            "selector": "summary",
+            "do": "click"
+          }
+        ],
+        "after": [
+          {
+            "selector": "details p",
+            "is": "visible"
+          }
+        ]
+      }
+    ],
+    "brand": [
+      {
+        "name": "Native heading hierarchy",
+        "source": "Sandbox native browser heading",
+        "url": "site://candidate/index.html",
+        "viewport": [
+          1440,
+          900
+        ],
+        "expect": [
+          {
+            "selector": "h1",
+            "property": "font-weight",
+            "value": "700"
+          }
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "name": "All requested sizes",
+        "source": "Global viewport rules",
+        "required": [
+          "375",
+          "768",
+          "1440"
+        ],
+        "cases": {
+          "375": {
+            "url": "site://candidate/index.html",
+            "viewport": [
+              375,
+              844
+            ],
+            "expect": [
+              {
+                "selector": "summary",
+                "is": "visible"
+              }
+            ]
+          },
+          "768": {
+            "url": "site://candidate/index.html",
+            "viewport": [
+              768,
+              1024
+            ],
+            "expect": [
+              {
+                "selector": "summary",
+                "is": "visible"
+              }
+            ]
+          },
+          "1440": {
+            "url": "site://candidate/index.html",
+            "viewport": [
+              1440,
+              900
+            ],
+            "expect": [
+              {
+                "selector": "summary",
+                "is": "visible"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
