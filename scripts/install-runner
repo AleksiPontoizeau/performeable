@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Install the GitHub-published macOS runner for this private sandbox using gh CLI."""
+
+import hashlib
+import json
+import os
+import platform
+import subprocess as sp
+from pathlib import Path
+
+repo = (
+    os.environ.get("PERF_SANDBOX_REPO")
+    or sp.check_output(
+        ["gh", "repo", "view", "--json", "owner", "-q", ".owner.login"], text=True
+    ).strip()
+    + "/performeable-sandbox"
+)
+info = json.loads(sp.check_output(["gh", "api", f"repos/{repo}"]))
+if not info["private"] or info["name"] != "performeable-sandbox":
+    raise SystemExit("Use a private sandbox.")
+if platform.system() != "Darwin":
+    raise SystemExit("This installer runs on macOS.")
+folder = Path.home() / ".local/share/performeable/actions-runner"
+folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+os.chdir(folder)
+if not Path(".runner").exists():
+    release = json.loads(
+        sp.check_output(["gh", "api", "repos/actions/runner/releases/latest"])
+    )
+    arch = "arm64" if platform.machine() == "arm64" else "x64"
+    asset = next(
+        a
+        for a in release["assets"]
+        if a["name"].startswith(f"actions-runner-osx-{arch}-")
+        and a["name"].endswith(".tar.gz")
+    )
+    archive = Path("runner.tar.gz")
+    sp.run(
+        [
+            "curl",
+            "-fsSL",
+            "--retry",
+            "3",
+            asset["browser_download_url"],
+            "-o",
+            str(archive),
+        ],
+        check=True,
+    )
+    with archive.open("rb") as f:
+        if asset["digest"] != "sha256:" + hashlib.file_digest(f, "sha256").hexdigest():
+            raise SystemExit("Runner archive checksum mismatch.")
+    sp.run(["tar", "-xzf", str(archive)], check=True)
+    archive.unlink()
+    token = sp.check_output(
+        [
+            "gh",
+            "api",
+            "-X",
+            "POST",
+            f"repos/{repo}/actions/runners/registration-token",
+            "-q",
+            ".token",
+        ],
+        text=True,
+    ).strip()
+    sp.run(
+        [
+            "./config.sh",
+            "--unattended",
+            "--url",
+            info["html_url"],
+            "--name",
+            "performeable-mac",
+            "--labels",
+            "performeable-codex",
+            "--work",
+            "_work",
+        ],
+        env={**os.environ, "ACTIONS_RUNNER_INPUT_TOKEN": token},
+        check=True,
+    )
+if not Path(".service").exists():
+    sp.run(["./svc.sh", "install"], check=True)
+sp.run(["./svc.sh", "start"], check=True)
+print("Check the sandbox Settings > Actions > Runners for the online runner.")

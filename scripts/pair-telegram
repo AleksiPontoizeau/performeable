@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/perf-evals/python-env.sh"
+uv run --locked --project "$root/perf-evals" --group telegram python "$root/orchestrator/pair.py"
+if [ "$(uname -s)" = Darwin ]; then
+    for label in com.performeable.bot com.performeable.weekly-review; do
+        launchctl kickstart "gui/$(id -u)/$label" 2>/dev/null || true
+    done
+fi

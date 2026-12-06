@@ -28,6 +28,9 @@ def review(prompt, schema, *, model=None, images=(), timeout=240):
     exe = shutil.which("codex")
     if not exe:
         raise RuntimeError("Install and sign in to the Codex CLI to run a model review.")
+    login = subprocess.run([exe, "login", "status"], env=env, text=True, capture_output=True, timeout=20)
+    if login.returncode or "using ChatGPT" not in login.stdout + login.stderr:
+        raise RuntimeError("Not logged in with a ChatGPT plan. Sign in with codex login.")
     with tempfile.TemporaryDirectory(prefix="perf-eval-model-") as root:
         here = Path(root)
         schema_path = here / "schema.json"

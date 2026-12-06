@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 12
     permissions:
       contents: read
+      issues: read
       pull-requests: write
       statuses: write
     steps:
@@ -51,6 +52,14 @@ jobs:
           PERF_HEAD_SHA: ${{ steps.pr.outputs.head }}
           PERF_JUDGE_KEY: ${{ secrets.PERF_JUDGE_OPENAI_KEY }}
         run: python3 trusted/scripts/ci.py run
+      - name: Save browser evidence and check results
+        if: always() && steps.pr.outputs.head != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: perf-evals-${{ steps.pr.outputs.pr }}-${{ steps.pr.outputs.head }}
+          path: ${{ runner.temp }}/perf-evidence
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Report the table and set the head commit status
         if: always() && steps.pr.outputs.head != ''
         env:

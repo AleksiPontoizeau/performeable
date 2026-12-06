@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Install the public-safe eval harness and issue worker in the dedicated private sandbox."""
+
+import json
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "orchestrator"))
+from github import GitHub
+
+gh = GitHub()
+repo = gh.api("")
+if not repo["private"]:
+    raise SystemExit("A private sandbox is required.")
+with tempfile.TemporaryDirectory() as tmp:
+    dst = Path(tmp) / "sandbox"
+    sp.run(["gh", "repo", "clone", gh.repo, str(dst)], check=True)
+
+    def git(*args):
+        return sp.check_output(["git", "-C", dst, *args], text=True).strip()
+
+    if not git("branch", "--show-current") == "main":
+        git("checkout", "-B", "main")
+    paths = [
+        "AGENTS.md",
+        ".gitignore",
+        "perf-evals.task.json",
+        ".github/workflows/perf-evals.yml",
+        "scripts/ci.py",
+        "orchestrator/github.py",
+        "orchestrator/spec.py",
+        "orchestrator/worker.py",
+        "perf-evals/run_checks",
+        "perf-evals/python-env.sh",
+        "perf-evals/runner.py",
+        "perf-evals/pyproject.toml",
+        "perf-evals/uv.lock",
+        "perf-evals/.python-version",
+        "perf-evals/portable.py",
+        "perf-evals/model_review.py",
+        "perf-evals/checks.py",
+        "perf-evals/fixture/reference.html",
+        "perf-evals/visual_api.py",
+        "perf-evals/baseline.json",
+    ]
+    for path in ["sandbox/site/index.html", "sandbox/site/style.css"]:
+        if not (dst / path).exists():
+            paths.append(path)
+    for path in paths:
+        (dst / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / path, dst / path)
+    shutil.copy2(root / "sandbox/worker.yml", dst / ".github/workflows/worker.yml")
+    git("add", "--", *paths, ".github/workflows/worker.yml")
+    if git("diff", "--cached", "--name-only"):
+        identity = json.loads(sp.check_output(["gh", "api", "user"]))
+        git("config", "user.name", identity["login"])
+        git(
+            "config",
+            "user.email",
+            str(identity["id"]) + "+" + identity["login"] + "@users.noreply.github.com",
+        )
+        git("commit", "-m", "Install trusted sandbox evals and the Codex plan worker")
+        git("push", "origin", "HEAD:main")
+    print("Sandbox main", git("rev-parse", "HEAD"))
+sp.run(
+    [
+        "gh",
+        "label",
+        "create",
+        "performeable-task",
+        "--repo",
+        gh.repo,
+        "--color",
+        "57606a",
+        "--description",
+        "Approved Telegram sandbox task",
+        "--force",
+    ],
+    check=True,
+)

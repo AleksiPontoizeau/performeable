@@ -1,4 +1,5 @@
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+. "$here/python-env.sh"
 exec uv run --locked --project "$here" python "$here/recount.py" "$@"

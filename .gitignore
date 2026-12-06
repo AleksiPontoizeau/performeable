@@ -19,8 +19,7 @@ corrections.json
 reviewed-index.json.gz
 withdrawals.json
 .private/
-logs/
+/logs
 runs/
-perf-evals/reviews/
-memory/*.md
-!memory/corrections.md
+/perf-evals/reviews
+/memory

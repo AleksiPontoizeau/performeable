@@ -430,7 +430,10 @@ class BrowserChecks:
             self.capture(spec, reference)
         self.capture(case, target)
         if case.get("judge") == "exact":
-            need(reference.read_bytes() == target.read_bytes(), "reference and candidate pixels differ")
+            from PIL import Image
+            with Image.open(reference) as expected, Image.open(target) as actual:
+                match = expected.size == actual.size and expected.convert("RGBA").tobytes() == actual.convert("RGBA").tobytes()
+            need(match, "reference and candidate pixels differ")
             return "exact screenshot match"
         dimensions = ("composition", "typography", "styling")
         schema = obj(

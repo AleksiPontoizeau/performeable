@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+. "$root/perf-evals/python-env.sh"
+if [ ! -f "$root/.env" ]; then
+    echo 'Waiting for local Telegram pairing.'
+    exit 0
+fi
+exec uv run --locked --project "$root/perf-evals" --group telegram python "$root/orchestrator/bot.py"

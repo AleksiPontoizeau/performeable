@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Generate machine-specific plists outside Git and load them into the GUI login session."""
+
+import os
+import plistlib
+import shutil
+import subprocess as sp
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+folder = Path.home() / "Library/LaunchAgents"
+logs = Path.home() / "Library/Logs/Performeable"
+logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+folder.mkdir(parents=True, exist_ok=True)
+# launchd cannot read a protected Documents checkout on standard macOS privacy settings.
+# Executables live in Application Support. Only private, mutable data is linked into the checkout.
+runtime = Path.home() / "Library/Application Support/Performeable/runtime"
+runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
+for pattern in (
+    "AGENTS.md",
+    "weekly_review.sh",
+    "scripts/weekly.py",
+    "scripts/bot",
+    "orchestrator/*.py",
+    "perf-evals/*.py",
+    "perf-evals/.python-version",
+    "perf-evals/uv.lock",
+    "perf-evals/pyproject.toml",
+    "perf-evals/recount",
+    "perf-evals/python-env.sh",
+    "perf-evals/baseline.json",
+    "perf-evals/history.csv",
+    "perf-evals/classifier.lock.json",
+):
+    for src in root.glob(pattern):
+        dst = runtime / src.relative_to(root)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+for rel in (".env", "logs", "memory", "perf-evals/reviews"):
+    local, shared = root / rel, runtime / rel
+    if local.is_symlink():
+        if local.resolve() != shared:
+            raise SystemExit(f"An existing {rel} link points to a different location.")
+        continue
+    if local.exists():
+        if shared.exists():
+            raise SystemExit(
+                f"Both copies of {rel} contain local data. Reconcile them before reinstalling."
+            )
+        shutil.move(str(local), str(shared))
+    elif rel != ".env":
+        shared.mkdir(mode=0o700, parents=True, exist_ok=True)
+    local.symlink_to(shared, target_is_directory=rel != ".env")
+sys.path.insert(0, str(root / "orchestrator"))
+from github import sandbox_repo
+
+repo = sandbox_repo()
+domain = "gui/" + str(os.getuid())
+jobs = {
+    "weekly-review": (
+        [str(runtime / "weekly_review.sh"), "--scheduled"],
+        {
+            "StartCalendarInterval": {"Weekday": 0, "Hour": 18, "Minute": 0},
+            "StartInterval": 900,
+            "RunAtLoad": True,
+        },
+    ),
+    "bot": (
+        [str(runtime / "scripts/bot")],
+        {
+            "RunAtLoad": True,
+            "WatchPaths": [str(runtime / ".env")],
+            "KeepAlive": {"SuccessfulExit": False},
+            "ThrottleInterval": 30,
+        },
+    ),
+}
+for name in sys.argv[1:] or jobs:
+    args, schedule = jobs[name]
+    label = "com.performeable." + name
+    path = folder / (label + ".plist")
+    if (
+        sp.run(
+            ["launchctl", "print", domain + "/" + label], capture_output=True
+        ).returncode
+        == 0
+    ):
+        sp.run(["launchctl", "bootout", domain + "/" + label], check=True)
+    dirs = [
+        Path(p).parent.as_posix()
+        for exe in ("gh", "codex", "uv")
+        if (p := shutil.which(exe))
+    ]
+    config = {
+        "Label": label,
+        "ProgramArguments": ["/bin/sh", *args],
+        **schedule,
+        "EnvironmentVariables": {
+            "PATH": ":".join(
+                dict.fromkeys([*dirs, "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+            ),
+            "TZ": "Europe/Paris",
+            "PERF_SANDBOX_REPO": repo,
+        },
+        "StandardOutPath": str(logs / (name + ".log")),
+        "StandardErrorPath": str(logs / (name + ".err")),
+    }
+    with path.open("wb") as out:
+        plistlib.dump(config, out)
+    sp.run(["plutil", "-lint", str(path)], check=True)
+    sp.run(["launchctl", "enable", domain + "/" + label], check=True)
+    sp.run(["launchctl", "bootstrap", domain, str(path)], check=True)
+    print("Loaded", label)
