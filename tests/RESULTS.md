@@ -56,10 +56,10 @@ The installed status handler read the signed-in pairing, Mac filesystem and live
 
 The global rules were applied on December 6 at 11:42:05.880072 Paris time. The frozen recount found zero eligible sessions started by 18:00 that Sunday. The overall result and all 47 patterns were labeled **too few data**. Telegram accepted the corrected top-ten summary as message **13**, superseding message **4**. Running the same weekly command again returned the saved receipt.
 
-Run the regression tests locally:
+Run the regression tests locally with these commands.
 
-\`\`\`sh
+```sh
 . ./perf-evals/python-env.sh
 uv run --locked --project perf-evals --group telegram python -m unittest discover -s tests -p 'test_*.py'
 uv run --locked --project perf-evals --group telegram python tests/test_feasibility.py --live
-\`\`\`
+```
