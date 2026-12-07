@@ -1,4 +1,6 @@
+import json
 import sys
+import tempfile
 import unittest
 from datetime import datetime
 from fractions import Fraction
@@ -23,6 +25,7 @@ class WeeklyControls(unittest.TestCase):
 
     def test_session_denominator_and_aggregate_only_messages(self):
         base = {
+            "rules_applied_at": "2026-12-06T11:42:05+01:00",
             "total": 3,
             "sessions": 2,
             "classifier_model": "fixture",
@@ -41,8 +44,8 @@ class WeeklyControls(unittest.TestCase):
             "corrections": [{"quote": "PRIVATE SENTINEL"}],
         }
         summary, full = render(report, base, "2026-12-06")
-        self.assertIn("0.500/session (-66.7%, improved)", summary)
-        self.assertIn("Layout · 0.500 · -66.7% · improved", summary)
+        self.assertIn("0.500/session (-66.7%, too few data)", summary)
+        self.assertIn("Layout · 0.500 · -66.7% · too few data", summary)
         self.assertNotIn("PRIVATE SENTINEL", summary + full)
         report.update(complete=False, unresolved=[{"quote": "PRIVATE SENTINEL"}])
         summary, full = render(report, base, "2026-12-06")
@@ -50,8 +53,69 @@ class WeeklyControls(unittest.TestCase):
         self.assertNotIn("improved", summary)
         self.assertNotIn("PRIVATE SENTINEL", summary + full)
         report.update(complete=True, sessions=0, unresolved=[])
-        self.assertIn("Comparison unavailable", render(report, base, "2026-12-06")[0])
-        self.assertEqual(delta(Fraction(1), Fraction(0)), ("n/a", "new"))
+        self.assertIn(
+            "0 eligible sessions · 0 corrections · too few data",
+            render(report, base, "2026-12-06")[0],
+        )
+        self.assertEqual(delta(Fraction(1), Fraction(0), 4, 0), ("—", "too few data"))
+
+    def test_exact_thresholds_and_both_sample_sizes(self):
+        for rate, expected in (
+            (699, "improved"),
+            (700, "improved"),
+            (701, "unchanged"),
+            (1000, "unchanged"),
+            (1299, "unchanged"),
+            (1300, "worse"),
+            (1301, "worse"),
+        ):
+            with self.subTest(rate=rate):
+                self.assertEqual(
+                    delta(Fraction(rate, 1000), Fraction(1), 3, 3)[1], expected
+                )
+        for counts in ((2, 20), (20, 2), (0, 0)):
+            self.assertEqual(
+                delta(Fraction(2), Fraction(1), *counts)[1], "too few data"
+            )
+
+    def test_session_birth_excludes_resumed_and_exact_cutoff(self):
+        from transcripts import collect
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for i, (sid, hour) in enumerate(
+                (("resumed", "09"), ("resumed", "12"), ("equal", "10"), ("new", "11"))
+            ):
+                started = f"2026-12-06T{hour}:00:00.000000Z"
+                rows = [
+                    {
+                        "type": "session_meta",
+                        "timestamp": started,
+                        "payload": {"id": sid, "timestamp": started},
+                    },
+                    {
+                        "type": "event_msg",
+                        "timestamp": "2026-12-06T13:00:00.000000Z",
+                        "payload": {
+                            "type": "user_message",
+                            "message": "Please update the page",
+                        },
+                    },
+                ]
+                (root / f"{i}.jsonl").write_text(
+                    "".join(json.dumps(r) + "\n" for r in rows)
+                )
+            excluded = set()
+            events, files = collect(
+                root,
+                "2026-12-06T00:00:00.000000Z",
+                "2026-12-06T17:00:00.000000Z",
+                sessions_after="2026-12-06T10:00:00.000000Z",
+                excluded_sessions=excluded,
+            )
+            self.assertEqual(files, 4)
+            self.assertEqual(excluded, {"resumed", "equal"})
+            self.assertEqual([e["chat"] for e in events], ["new"])
 
 
 class TelegramDelivery(unittest.IsolatedAsyncioTestCase):

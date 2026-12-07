@@ -19,6 +19,9 @@ EVAL = ROOT / "perf-evals"
 sys.path.insert(0, str(ROOT / "orchestrator"))
 from settings import credentials
 
+sys.path.insert(0, str(EVAL))
+from recount import delta
+
 PARIS = ZoneInfo("Europe/Paris")
 
 
@@ -36,25 +39,19 @@ def atomic(path, content):
     os.replace(out.name, path)
 
 
-def delta(rate, base):
-    if base == 0:
-        return ("0%", "unchanged") if rate == 0 else ("n/a", "new")
-    return f"{float((rate / base - 1) * 100):+.1f}%", (
-        "improved" if rate < base else "worse" if rate > base else "unchanged"
-    )
-
-
-def render(data, base, day):
+def render(data, base, day, corrected=False):
     n = data["sessions"]
     available = data["complete"] and n > 0
     historic = Fraction(base["total"], base["sessions"])
-    header = f"Weekly corrections · {day}"
+    header = f"{'Corrected weekly' if corrected else 'Weekly'} corrections · {day}"
     if available:
         total = Fraction(data["total_corrections"], n)
-        pct, label = delta(total, historic)
+        pct, label = delta(total, historic, data["total_corrections"], base["total"])
         overview = f"{data['total_corrections']} corrections / {n} sessions = {float(total):.3f}/session ({pct}, {label}). Baseline {float(historic):.3f}/session."
+    elif data["complete"]:
+        overview = f"0 eligible sessions · 0 corrections · too few data. Baseline {float(historic):.3f}/session."
     else:
-        overview = f"{n} active sessions. {len(data['unresolved'])} unresolved inputs. Comparison unavailable."
+        overview = f"{n} eligible sessions. {len(data['unresolved'])} unresolved inputs. Comparison unavailable."
     counts = {row["id"]: row["count"] for row in data["patterns"]}
     rows = []
     # Names and order tie breakers come from the frozen public taxonomy. No source text is rendered.
@@ -64,7 +61,11 @@ def render(data, base, day):
         count = counts[pattern["id"]]
         previous = Fraction(pattern["count"], base["sessions"])
         rate = Fraction(count, n) if available else None
-        change, label = delta(rate, previous) if available else ("—", "unavailable")
+        change, label = (
+            delta(rate, previous, count, pattern["count"])
+            if data["complete"]
+            else ("—", "unavailable")
+        )
         rows.append(
             (
                 pattern["pattern"],
@@ -79,6 +80,7 @@ def render(data, base, day):
         [
             header,
             overview,
+            "Sessions started after " + base["rules_applied_at"] + ".",
             "Top 10 · corrections/session",
             *[
                 f"{i}. {r[0]} · {r[2]} · {r[4]} · {r[5]}"
@@ -91,7 +93,7 @@ def render(data, base, day):
         "",
         overview,
         "",
-        f"Window {data['start']} through {data['end']}.",
+        f"Window {data['start']} through {data['end']}. Only sessions started after {base['rules_applied_at']} qualify.",
         "",
         f"Baseline {base['total']} corrections across {base['sessions']} active sessions. Frozen classifier {base['classifier_model']}.",
         f"User inputs {data['user_inputs']}. Corrections outside the taxonomy {data['other_without_baseline']}.",
@@ -115,10 +117,18 @@ def append_history(data):
         data["end"],
         str(data["sessions"]),
         str(data["total_corrections"]),
-        f"{data['total_corrections'] / data['sessions']:.6f}",
+        f"{data['total_corrections'] / data['sessions']:.6f}"
+        if data["sessions"]
+        else "",
     ]
-    if any(old[1:3] == row[1:3] for old in rows):
-        return
+    rows = [
+        old
+        for old in rows
+        if not (
+            old[0] == "weekly"
+            and datetime.fromisoformat(old[2]) == datetime.fromisoformat(row[2])
+        )
+    ]
     import io
 
     buf = io.StringIO(newline="")
@@ -144,11 +154,26 @@ def main():
         action="store_true",
         help="send the latest Sunday 18:00 Europe/Paris report once",
     )
+    parser.add_argument(
+        "--week-ending", type=datetime.fromisoformat, help="Sunday date in Paris"
+    )
     parser.add_argument("--report-only", action="store_true")
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     due = latest_sunday(now)
-    scheduled = args.scheduled or now.astimezone(PARIS).date() == due.date()
+    if args.week_ending:
+        due = args.week_ending.replace(
+            tzinfo=PARIS, hour=18, minute=0, second=0, microsecond=0
+        )
+        if due.weekday() != 6 or due > now:
+            parser.error(
+                "--week-ending requires a Sunday whose 18:00 Paris deadline has passed"
+            )
+    scheduled = (
+        bool(args.week_ending)
+        or args.scheduled
+        or now.astimezone(PARIS).date() == due.date()
+    )
     end = due if scheduled else now.astimezone(PARIS)
     start = end.astimezone(timezone.utc) - timedelta(days=7)
     day = end.date().isoformat()
@@ -166,15 +191,19 @@ def main():
             atomic(dest / "history.csv", (EVAL / "history.csv").read_text())
         previous_receipt = saved.get("delivered")
         previous_summary = saved.get("summary")
-        if previous_receipt and saved["complete"]:
+        base = json.loads((EVAL / "baseline.json").read_text())
+        method = "per-session-30pct-min3-v1/" + base["rules_applied_at"]
+        same_method = saved.get("method") == method
+        if previous_receipt and saved["complete"] and same_method:
             print(f"{day} already delivered, Telegram message {saved['delivered']}")
             return 0
-        if not saved.get("summary") or not saved["complete"]:
+        if not same_method or not saved.get("summary") or not saved["complete"]:
             with tempfile.TemporaryDirectory() as tmp:
                 raw = Path(tmp) / "report.json"
                 cmd = [
                     EVAL / "recount",
                     "--frozen",
+                    "--after-rules",
                     "--from",
                     start.isoformat(),
                     "--to",
@@ -193,12 +222,21 @@ def main():
                     return 2
                 data = json.loads(raw.read_text())
             summary, report = render(
-                data, json.loads((EVAL / "baseline.json").read_text()), day
+                data,
+                base,
+                day,
+                corrected=bool(
+                    saved.get("corrected") or (previous_receipt and not same_method)
+                ),
             )
             atomic(dest / f"{day}.md", report)
-            if data["complete"] and data["sessions"]:
+            if data["complete"]:
                 append_history(data)
             saved = {
+                "method": method,
+                "corrected": summary.startswith("Corrected weekly"),
+                "supersedes": saved.get("supersedes")
+                or (previous_receipt if not same_method else None),
                 "summary": summary,
                 "complete": data["complete"],
                 "delivered": None,

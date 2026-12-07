@@ -308,18 +308,31 @@ class BrowserChecks:
                     expect(el).to_have_css(prop, expected)
             return f"{len(case['expect'])} rendered brand values match"
 
-    @staticmethod
-    def assertions(page, rules):
+    def assertions(self, page, rules):
         from playwright.sync_api import expect
 
         need(isinstance(rules, list) and rules, "at least one observable assertion is required")
         for rule in rules:
             kind = rule["is"]
+            if kind == "site-file":
+                from urllib.parse import urljoin
+
+                need(rule["value"] in ("index.html", "style.css"), "unknown sandbox site file")
+                response = page.request.get(urljoin(page.url, rule["value"]), max_redirects=0)
+                need(response.status == 200, f"candidate file {rule['value']} returned HTTP {response.status}")
+                continue
             if kind == "url":
                 expect(page).to_have_url(rule["value"])
                 continue
             el = page.locator(rule["selector"])
-            if kind == "visible":
+            if kind == "screenshot":
+                from tempfile import NamedTemporaryFile
+
+                self.artifacts.mkdir(parents=True, exist_ok=True)
+                expect(el).to_be_visible()
+                with NamedTemporaryFile(prefix=f"task-{page.viewport_size['width']}-", suffix=".png", dir=self.artifacts, delete=False) as out:
+                    el.screenshot(path=out.name, animations="disabled")
+            elif kind == "visible":
                 expect(el).to_be_visible()
             elif kind == "hidden":
                 expect(el).to_be_hidden()
@@ -327,6 +340,8 @@ class BrowserChecks:
                 expect(el).to_have_text(rule["value"])
             elif kind == "contains-text":
                 expect(el).to_contain_text(rule["value"])
+            elif kind == "css":
+                expect(el).to_have_css(rule["name"], rule["value"])
             elif kind == "attribute":
                 expect(el).to_have_attribute(rule["name"], rule["value"])
             elif kind == "count":

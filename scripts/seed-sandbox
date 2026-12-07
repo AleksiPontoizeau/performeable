@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
         ".github/workflows/perf-evals.yml",
         "scripts/ci.py",
         "orchestrator/github.py",
+        "orchestrator/capabilities.py",
         "orchestrator/spec.py",
         "orchestrator/worker.py",
         "perf-evals/run_checks",

@@ -547,7 +547,7 @@ def reconstruct(events, start, end):
     return results
 
 
-def collect(root, start, end):
+def collect(root, start, end, *, sessions_after=None, excluded_sessions=None):
     from concurrent.futures import ThreadPoolExecutor
 
     if not root.is_dir():
@@ -559,6 +559,31 @@ def collect(root, start, end):
     )
     if not paths:
         raise ValueError(f"no JSONL transcripts under {root}")
+    scanned = len(paths)
+    if sessions_after is not None:
+        # A resumed chat has a fresh rollout header with the same logical session ID.
+        # Classify the whole chat by its earliest header, including out-of-window files.
+        starts = {}
+        segments = {}
+        for path in paths:
+            with opened(path) as fh:
+                first = next((line for line in fh if line.strip()), None)
+            if first is None:
+                continue
+            row = orjson.loads(first)
+            meta = row.get("payload", {})
+            sid = meta.get("id") or meta.get("session_id")
+            if row.get("type") != "session_meta" or not sid:
+                raise ValueError(f"cannot determine session start for {path.name}")
+            stamp = datetime.fromisoformat(meta.get("timestamp") or row["timestamp"])
+            if stamp.tzinfo is None:
+                raise ValueError("session starts require an offset")
+            key = time_key(stamp)
+            starts[sid] = min(key, starts.get(sid, key))
+            segments[path] = sid
+        if excluded_sessions is not None:
+            excluded_sessions.update(s for s, t in starts.items() if t <= sessions_after)
+        paths = [p for p, sid in segments.items() if sessions_after < starts[sid] <= end]
     conversations = defaultdict(list)
 
     def read(p):
@@ -575,7 +600,7 @@ def collect(root, start, end):
     for ev in conversations.values():
         results.extend(reconstruct(ev, start, end))
     results.sort(key=lambda x: (x["ts"], x["chat"], x["line"], x.get("utterance", 0)))
-    return results, len(paths)
+    return results, scanned
 
 
 def images_for(e, root, directory):
