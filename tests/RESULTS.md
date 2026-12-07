@@ -34,7 +34,7 @@ The historical baseline replay recovered 676 corrections from 1,903 eligible use
 
 ## December 7 bot verification
 
-The paired Mac runs the updated bot and the sandbox worker is published on its default branch. Sandbox issue #7 was closed as unplanned. Its only worker run was attempt 1, which failed before the closure and produced no PR. [Closed issue](https://github.com/AleksiPontoizeau/performeable-sandbox/issues/7) · [Earlier run](https://github.com/AleksiPontoizeau/performeable-sandbox/actions/runs/47864953693) · [Deployed sandbox worker](https://github.com/AleksiPontoizeau/performeable-sandbox/commit/e6dd10a0ad1459054ac0a0a77ffe190991a69ea2)
+The paired Mac runs the updated bot and the sandbox worker is published on its default branch. Sandbox issue #7 was closed as unplanned. Its only worker run was attempt 1, which failed before the closure and produced no PR. [Closed issue](https://github.com/AleksiPontoizeau/performeable-sandbox/issues/7) · [Earlier run](https://github.com/AleksiPontoizeau/performeable-sandbox/actions/runs/47864953693) · [Deployed sandbox worker](https://github.com/AleksiPontoizeau/performeable-sandbox/tree/eb38c0c98528b8382f362d4806aa05abf45f082e/orchestrator)
 
 Six requests were rejected before a spec was written. Sending **go** after each rejection produced no issue. The valid requests each received a preview naming **gpt-6.2-astra** with **max** reasoning. The live test used the signed-in Codex plan, the real GitHub sandbox tree and an isolated Telegram transport. Each accepted spec then went through the production worker proposal function and the CI manifest compiler in a temporary Git repository. The test permitted only read operations on GitHub.
 

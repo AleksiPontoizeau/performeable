@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install the public-safe eval harness and issue worker in the dedicated private sandbox."""
 
+import filecmp
 import json
 import shutil
 import subprocess as sp
@@ -53,7 +54,8 @@ with tempfile.TemporaryDirectory() as tmp:
             paths.append(path)
     for path in paths:
         (dst / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(root / path, dst / path)
+        if not (dst / path).exists() or not filecmp.cmp(root / path, dst / path, shallow=False):
+            shutil.copy2(root / path, dst / path)
     shutil.copy2(root / "sandbox/worker.yml", dst / ".github/workflows/worker.yml")
     git("add", "--", *paths, ".github/workflows/worker.yml")
     if git("diff", "--cached", "--name-only"):
