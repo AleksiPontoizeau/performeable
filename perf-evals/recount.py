@@ -25,6 +25,20 @@ UTC = timezone.utc
 DAY_US = 86400 * 1000000
 
 
+def delta(rate, base, current_count, baseline_count):
+    change = (rate / base - 1) if rate is not None and base else None
+    pct = f"{float(100 * change):+.1f}%" if change is not None else "—"
+    if min(current_count, baseline_count) < 3:
+        return pct, "too few data"
+    if change is None:
+        return pct, "unavailable"
+    if change <= Fraction(-3, 10):
+        return pct, "improved"
+    if change >= Fraction(3, 10):
+        return pct, "worse"
+    return pct, "unchanged"
+
+
 def endpoint(value, zone, end=False):
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         d = date.fromisoformat(value)
@@ -94,6 +108,7 @@ def main():
         help="reviewed decisions with source fingerprints, in the format described in the README",
     )
     parser.add_argument("--frozen", action="store_true", help="verify classifier hashes and reuse its pinned model")
+    parser.add_argument("--after-rules", action="store_true", help="include only sessions started after baseline.rules_applied_at")
     parser.add_argument("--model", help="Codex model for previously unseen inputs")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument(
@@ -157,7 +172,9 @@ def main():
                 raise ValueError(
                     "choose a report path separate from the audit, baseline and source logs"
                 )
-        events, files = collect(root, start_key, end_key)
+        cutoff = time_key(endpoint(base["rules_applied_at"], zone)[0]) if args.after_rules else None
+        excluded_sessions = set()
+        events, files = collect(root, start_key, end_key, sessions_after=cutoff, excluded_sessions=excluded_sessions)
         ids = {p["id"] for p in base["patterns"]}
         auditrows = {}
         cache = {}
@@ -240,7 +257,8 @@ def main():
                 pending.append(e)
         if canonical:
             for key, prior in cache.items():
-                if start_key <= prior[0] <= end_key and key not in seen:
+                if (start_key <= prior[0] <= end_key and key not in seen
+                        and (cutoff is None or prior[0] > cutoff and key.split("/", 1)[0] not in excluded_sessions)):
                     unresolved.append(
                         {
                             "key": key,
@@ -289,6 +307,7 @@ def main():
                 take(e, result[key])
                 modes["contextual_review"] += 1
         complete = not unresolved
+        sessions = len({e["chat"] for e in events})
         comparison = []
         for p in base["patterns"]:
             current = Fraction(counts[p["id"]] * 7 * DAY_US, span)
@@ -304,6 +323,10 @@ def main():
                 if complete and events
                 else "unavailable"
             )
+            session_rate = Fraction(counts[p["id"]], sessions) if sessions else None
+            baseline_rate = Fraction(p["count"], base["sessions"])
+            if args.after_rules and complete:
+                _, status = delta(session_rate, baseline_rate, counts[p["id"]], p["count"])
             comparison.append(
                 {
                     "id": p["id"],
@@ -313,6 +336,8 @@ def main():
                     "baseline_count": p["count"],
                     "baseline_per_week": float(historic),
                     "comparison": status,
+                    **({"per_session": float(session_rate) if complete and session_rate is not None else None,
+                        "baseline_per_session": float(baseline_rate)} if args.after_rules else {}),
                 }
             )
         records.sort(key=lambda r: datetime.fromisoformat(r["timestamp"]))
@@ -327,7 +352,7 @@ def main():
             "archive": str(root),
             "files_scanned": files,
             "user_inputs": len(events),
-            "sessions": len({e["chat"] for e in events}),
+            "sessions": sessions,
             "decisions_by_source": dict(modes),
             "total_corrections": len(records),
             "other_without_baseline": counts["other"],
@@ -341,14 +366,12 @@ def main():
         print(
             f"{start.isoformat()} through {end.isoformat()} | {span / DAY_US:.6g} days | {len(events)} user inputs | {len(records)} observed corrections"
         )
-        print(
-            "Pattern                                         Count    /week    Base/w   Comparison"
-        )
+        unit = "session" if args.after_rules else "week"
+        print(f"Pattern                                         Count    /{unit}    Baseline    Comparison")
         for r in comparison:
-            rate = "—" if r["per_week"] is None else f"{r['per_week']:.3f}"
-            print(
-                f"{r['pattern']:48s} {r['count']:5d} {rate:>8} {r['baseline_per_week']:9.3f}   {r['comparison']}"
-            )
+            current_rate, base_rate = r["per_" + unit], r["baseline_per_" + unit]
+            rate = "—" if current_rate is None else f"{current_rate:.3f}"
+            print(f"{r['pattern']:48s} {r['count']:5d} {rate:>8} {base_rate:9.3f}   {r['comparison']}")
         if counts["other"]:
             print(f"{counts['other']} additional corrections outside the baseline taxonomy.")
         if not events:

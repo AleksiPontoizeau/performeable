@@ -22,7 +22,7 @@ def array(item):
     return {"type": "array", "items": item}
 
 
-def review(prompt, schema, *, model=None, images=(), timeout=240):
+def review(prompt, schema, *, model=None, images=(), timeout=240, effort="low", require_reported_model=False):
     # Only the separately configured hosted visual judge may use a paid API key.
     env = {k: v for k, v in os.environ.items() if k not in {"OPENAI_API_KEY", "CODEX_API_KEY", "GH_TOKEN", "GITHUB_TOKEN", "TELEGRAM_BOT_TOKEN"}}
     exe = shutil.which("codex")
@@ -53,7 +53,7 @@ def review(prompt, schema, *, model=None, images=(), timeout=240):
             "-c",
             "project_doc_max_bytes=0",
             "-c",
-            'model_reasoning_effort="low"',
+            "model_reasoning_effort=" + json.dumps(effort),
             "--color",
             "never",
             "--output-schema",
@@ -93,6 +93,8 @@ def review(prompt, schema, *, model=None, images=(), timeout=240):
         try:
             result = json.loads(answer.read_text())
             matched = re.search(r"(?m)^model:\s*([^\s]+)", proc.stderr)
+            if require_reported_model and not matched:
+                raise RuntimeError("The CLI did not report its model.")
             actual = matched[1] if matched else model or "Codex CLI default (model ID unreported)"
             result["_review_model"] = actual
             return result

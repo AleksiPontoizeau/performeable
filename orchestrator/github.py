@@ -1,10 +1,12 @@
 """Repository-scoped GitHub operations used by both the Mac bot and its issue worker."""
 
+import base64
 import json
 import os
 import re
 import subprocess as sp
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ("sandbox/site/index.html", "sandbox/site/style.css")
@@ -94,6 +96,95 @@ class GitHub:
                 f"GitHub {method} {path.split('?')[0]} failed ({status[1] if status else p.returncode})"
             )
         return json.loads(p.stdout) if p.stdout.strip() else None
+
+    def inventory(self, ref):
+        tree = self.api("/git/trees/" + quote(ref, safe="") + "?recursive=1")
+        if tree.get("truncated"):
+            raise ValueError(
+                "GitHub returned an incomplete sandbox file list. Retry the reference lookup."
+            )
+        return {
+            r["path"]: r
+            for r in tree["tree"]
+            if r["type"] == "blob" and r["mode"] in ("100644", "100755")
+        }
+
+    def reference_blob(self, sha):
+        data = self.api("/git/blobs/" + sha)
+        if data.get("sha") != sha or data.get("encoding") != "base64":
+            raise ValueError(
+                "GitHub could not verify the approved reference. Send its current repo path."
+            )
+        return base64.b64decode(data["content"])
+
+    def worker_status(self):
+        runners = self.api("/actions/runners?per_page=100")["runners"]
+        workers = [
+            r
+            for r in runners
+            if "performeable-codex" in {l["name"] for l in r["labels"]}
+        ]
+        online = [r for r in workers if r["status"] == "online"]
+        return (
+            "online" + (" (busy)" if any(r["busy"] for r in online) else "")
+            if online
+            else "offline"
+        )
+
+    def task_activity(self):
+        # Page past skipped issue-comment runs to reach the actual worker jobs.
+        queue, active, finished = [], [], []
+        page = 1
+        while True:
+            runs = self.api(
+                f"/actions/workflows/worker.yml/runs?per_page=100&page={page}"
+            )["workflow_runs"]
+            for run in runs:
+                m = re.fullmatch(
+                    r"Task (\d+)(?: · (?:initial|\d+))?", run["display_title"]
+                )
+                if not m or run["conclusion"] == "skipped":
+                    continue
+                issue = int(m[1])
+                if run["status"] == "completed":
+                    if len(finished) < 3:
+                        finished.append((issue, run["conclusion"], run["html_url"]))
+                elif run["status"] == "in_progress":
+                    active.append(issue)
+                else:
+                    queue.append(issue)
+            if len(runs) < 100:
+                break
+            page += 1
+        history = []
+        for issue, conclusion, run_url in finished:
+            result = None
+            for comment in self.comments(issue):
+                body = comment.get("body") or ""
+                if comment["user"][
+                    "login"
+                ] == "github-actions[bot]" and body.startswith(RESULT):
+                    row = json.loads(body.split("\n", 1)[1])
+                    if row.get("run") == run_url:
+                        result = row
+                        break
+            if not result or not result.get("pr"):
+                history.append(f"#{issue} · {conclusion} · no PR recorded · {run_url}")
+                continue
+            statuses = self.api(f"/commits/{result['sha']}/statuses?per_page=100")
+            check = next(
+                (
+                    s["state"]
+                    for s in statuses
+                    if s["context"] == "perf-evals"
+                    and s["creator"]["login"] == "github-actions[bot]"
+                ),
+                "pending",
+            )
+            history.append(
+                f"#{issue} · worker {conclusion}, checks {check} · https://github.com/{self.repo}/pull/{result['pr']}"
+            )
+        return queue, active, history
 
     def comments(self, issue):
         return self.api(f"/issues/{int(issue)}/comments?per_page=100")

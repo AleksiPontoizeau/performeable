@@ -8,70 +8,92 @@ import sys
 from pathlib import Path
 
 from github import GitHub, SITE, RESULT, approved_spec
-from spec import STR, array, obj, review, validate
+from capabilities import RequestError, STR, array, obj, plan_review
+from spec import confirm, reference_inputs, validate
+
+
+def propose_files(gh, spec, plan, head):
+    current = {
+        name: base64.b64decode(
+            gh.api(f"/contents/{name}?ref={head}")["content"]
+        ).decode()
+        for name in SITE
+    }
+    schema = obj(
+        {
+            "files": array(
+                obj(
+                    {
+                        "path": {"type": "string", "enum": spec["files"]},
+                        "content": STR,
+                    }
+                )
+            )
+        }
+    )
+    prompt = (
+        "Implement the approved spec in the supplied static site. Return complete contents of changed files only. "
+        "Keep all other markup, wording and native styling. Never insert secrets, external resources or scripts. "
+        "Use a semantic footer for a footer request. Scope updates to the accepted files.\n"
+        + json.dumps({"approved": spec, "files": current}, ensure_ascii=False)
+    )
+    with reference_inputs(gh, spec["references"]) as (texts, images):
+        answer = plan_review(
+            plan,
+            prompt + "\nReference data " + json.dumps(texts),
+            schema,
+            images=images,
+            timeout=240,
+        )
+    tree = []
+    seen = set()
+    for f in answer["files"]:
+        path, content = f["path"], f["content"]
+        if (
+            path not in spec["files"]
+            or path in seen
+            or not isinstance(content, str)
+            or len(content) > 60000
+        ):
+            raise RequestError(
+                "Codex returned duplicate, oversized or out-of-scope files. Send a smaller change to one sandbox page file."
+            )
+        seen.add(path)
+        if content != current[path]:
+            tree.append(
+                {"path": path, "mode": "100644", "type": "blob", "content": content}
+            )
+    if not tree:
+        raise RequestError(
+            "Codex found no file change to make. Send the page element and the new value you want."
+        )
+    return tree
 
 
 def work(gh, issue, attempt):
     number = issue["number"]
     spec, base = approved_spec(gh, issue, attempt)
-    spec = validate(spec)
+    if gh.api(f"/issues/{number}")["state"] != "open":
+        raise RequestError("The issue is closed. Send a new sandbox task.")
+    validate(spec)
     branch = f"perf/task-{number}"
     base_head = gh.api("/commits/" + base)["sha"]
     branches = gh.api("/git/matching-refs/heads/" + branch)
     ref = next((r for r in branches if r["ref"] == "refs/heads/" + branch), None)
-    if ref is None:
-        if attempt:
-            raise ValueError("Retry branch missing")
-        gh.api("/git/refs", "POST", ref="refs/heads/" + branch, sha=base_head)
-        head = base_head
-    else:
-        head = ref["object"]["sha"]
+    if not ref and attempt:
+        raise RequestError(
+            "The retry branch was removed. Close this task and send a new one."
+        )
+    head = ref["object"]["sha"] if ref else base_head
     commit = gh.api("/git/commits/" + head)
     marker = f"Performeable-Run: {number}/{attempt}"
     if marker not in commit["message"].splitlines():
-        current = {
-            name: base64.b64decode(
-                gh.api(f"/contents/{name}?ref={head}")["content"]
-            ).decode()
-            for name in SITE
-        }
-        schema = obj(
-            {
-                "files": array(
-                    obj(
-                        {
-                            "path": {"type": "string", "enum": spec["files"]},
-                            "content": STR,
-                        }
-                    )
-                )
-            }
-        )
-        prompt = (
-            "Implement the approved spec in the supplied static site. Return complete contents of changed files only. "
-            "Keep all other markup, wording and native styling. Never insert secrets, external resources or scripts. "
-            "Use a semantic footer for a footer request. Scope updates to the accepted files.\n"
-            + json.dumps({"approved": spec, "files": current}, ensure_ascii=False)
-        )
-        answer = review(prompt, schema, model="gpt-6.2-sol", timeout=240)
-        tree = []
-        seen = set()
-        for f in answer["files"]:
-            path, content = f["path"], f["content"]
-            if (
-                path not in spec["files"]
-                or path in seen
-                or not isinstance(content, str)
-                or len(content) > 60000
-            ):
-                raise ValueError("Invalid proposed change")
-            seen.add(path)
-            if content != current[path]:
-                tree.append(
-                    {"path": path, "mode": "100644", "type": "blob", "content": content}
-                )
-        if not tree:
-            raise ValueError("Codex returned no changes")
+        plan = confirm(spec, gh, head)
+        tree = propose_files(gh, spec, plan, head)
+        if gh.api(f"/issues/{number}")["state"] != "open":
+            raise RequestError(
+                "The issue was closed during the proposal. Send a new sandbox task."
+            )
         new_tree = gh.api(
             "/git/trees", "POST", base_tree=commit["tree"]["sha"], tree=tree
         )["sha"]
@@ -82,7 +104,10 @@ def work(gh, issue, attempt):
             tree=new_tree,
             parents=[head],
         )["sha"]
-        gh.api("/git/refs/heads/" + branch, "PATCH", sha=head, force=False)
+        if ref:
+            gh.api("/git/refs/heads/" + branch, "PATCH", sha=head, force=False)
+        else:
+            gh.api("/git/refs", "POST", ref="refs/heads/" + branch, sha=head)
     pulls = gh.api(f"/pulls?state=all&head={gh.owner}:{branch}")
     pull = next((p for p in pulls if p["base"]["ref"] == base), None)
     if pull is None:
@@ -130,6 +155,8 @@ def main():
         previous = gh.result(issue["number"], attempt - 1)
         if not previous or not previous.get("ok"):
             raise ValueError("Retry requires the previous PR run")
+    if gh.api(f"/issues/{issue['number']}")["state"] != "open":
+        return
     if gh.result(issue["number"], attempt):
         return
     try:
@@ -137,6 +164,8 @@ def main():
     except Exception as exc:
         # Publish only a fixed type. Diagnostics stay in the runner, without input or secrets.
         result = {"ok": False, "error": type(exc).__name__}
+        if isinstance(exc, RequestError):
+            result["reason"] = str(exc)
         print(
             "Worker failed:",
             type(exc).__name__,

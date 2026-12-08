@@ -2,10 +2,12 @@ import asyncio
 import fcntl
 import logging
 import os
+import subprocess
 
 from telegram import Update
 from telegram.ext import Application, MessageHandler, filters
 
+from capabilities import RequestError
 from engine import Tasks
 from settings import credentials
 
@@ -30,13 +32,15 @@ def application(token, owner, chat, tasks, request=None, background=True):
             if update.update_id <= tasks.s.get("last_update", -1):
                 return
             try:
-                reply = await asyncio.to_thread(tasks.message, msg.text)
-            except ValueError:
-                reply = "The spec or action could not be accepted. Use a short sandbox task without private data, or send /status."
-            except Exception:
-                reply = (
-                    "The service could not complete this step. Send /status or retry."
-                )
+                reply = await asyncio.to_thread(tasks.message, msg.text, paired=True)
+            except RequestError as exc:
+                reply = str(exc)
+            except subprocess.TimeoutExpired:
+                reply = "The Mac timed out waiting for GitHub. Send /status to check the queue, then resend the task."
+            except (RuntimeError, ValueError) as exc:
+                reply = str(exc) + ". Send /status to refresh the task."
+            except OSError as exc:
+                reply = f"The Mac could not read or save the task ({type(exc).__name__}). Check disk free with /status and retry."
             tasks.save("update-processed", last_update=update.update_id)
             if reply:
                 await context.bot.send_message(chat, reply, protect_content=True)
@@ -69,6 +73,12 @@ def application(token, owner, chat, tasks, request=None, background=True):
 
     async def start(app):
         if background:
+            try:
+                await asyncio.to_thread(tasks.reconcile_closed)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                logging.getLogger("performeable").warning(
+                    "GitHub issue state will be checked on the next message."
+                )
             app.bot_data["watcher"] = asyncio.create_task(poll(app))
 
     async def stop(app):

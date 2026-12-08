@@ -4,12 +4,15 @@ from datetime import datetime, timezone
 import fcntl
 import json
 import os
+import shutil
+import subprocess
 import tempfile
 import uuid
 from zoneinfo import ZoneInfo
 
 from github import GitHub, ROOT
-from spec import public_text, render, rewrite
+from capabilities import RequestError
+from spec import confirm, public_text, render, rewrite
 
 
 class Tasks:
@@ -64,10 +67,20 @@ class Tasks:
         s = self.s
         phase = s["phase"]
         if phase == "issuing":
+            try:
+                confirm(s["spec"], self.gh, s["base"])
+            except RequestError:
+                self.save("approval-invalidated", phase="idle")
+                raise
             issue = self.gh.create_issue(s["id"], s["spec"], s["base"])
             self.save("issue-created", issue=issue, phase="working")
             return f"Approved. Sandbox issue https://github.com/{self.gh.repo}/issues/{issue}"
         if phase == "retrying":
+            try:
+                confirm(s["spec"], self.gh, f"perf/task-{s['issue']}")
+            except RequestError:
+                self.save("retry-invalidated", phase="review", attempt=s["attempt"] - 1)
+                raise
             self.record_correction()
             self.gh.retry(s["issue"], s["attempt"], s["spec"])
             self.save("retry-requested", phase="working")
@@ -79,7 +92,8 @@ class Tasks:
             if not result["ok"]:
                 self.save("worker-failed", phase="stopped")
                 return (
-                    "The worker stopped. Review its run, then reply close. "
+                    result.get("reason", "The worker failed before completing the PR.")
+                    + " Review its run, then reply close. "
                     + result["run"]
                 )
             self.save(
@@ -120,47 +134,98 @@ class Tasks:
             )
         return None
 
-    def status(self):
-        s = self.s
-        if s["phase"] in ("review", "limit"):
-            report = self.gh.report(s["pr"], s["sha"])
-            if report:
-                self.save(
-                    "checks-refreshed",
-                    passed=report["ok"],
-                    table=report["table"],
-                    comment=report["comment"],
-                )
-                return (
-                    report["url"]
-                    + "\n"
-                    + report["summary"]
-                    + "\n"
-                    + "\n".join(f"{a}  {b}" for a, b in report["table"])
-                    + "\n"
-                    + report["comment"]
-                )
-        if s["phase"] == "preview":
-            return render(s["spec"]) + "\n\nReply go or close."
-        links = (
-            f" https://github.com/{self.gh.repo}/issues/{s['issue']}"
-            if s.get("issue")
-            else ""
-        )
-        return "Task status · " + s["phase"] + links
+    def reconcile_closed(self):
+        if self.s.get("issue") and self.s["phase"] in (
+            "stopped",
+            "working",
+            "checking",
+            "review",
+            "limit",
+        ):
+            if self.gh.api(f"/issues/{self.s['issue']}")["state"] == "closed":
+                self.save("externally-closed", phase="idle", notification=None)
 
-    def message(self, message):
+    def status(self, paired=False):
+        phase = self.s["phase"]
+        disk = shutil.disk_usage(self.data)
+        lines = ["Pairing · " + ("OK" if paired else "unverified")]
+        try:
+            worker = self.gh.worker_status()
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+            worker = "unknown (GitHub runner status unavailable)"
+        lines += ["Mac worker · " + worker, f"Disk free · {disk.free / 2**30:.1f} GiB"]
+        try:
+            queue, running, results = self.gh.task_activity()
+            lines += [
+                "Queue · " + (", ".join(f"#{n}" for n in queue) or "empty"),
+                "Running task · " + (", ".join(f"#{n}" for n in running) or "none"),
+            ]
+            if phase in ("working", "checking", "issuing", "retrying"):
+                lines.append(
+                    f"Bot task · {phase}"
+                    + (f" #{self.s['issue']}" if self.s.get("issue") else "")
+                )
+            lines += ["Last 3 results", *(results or ["No completed tasks"])]
+        except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired):
+            lines += [
+                "Queue · unknown",
+                "Running task · unknown",
+                "Last 3 results · GitHub workflow history unavailable",
+            ]
+        if phase in ("review", "limit", "stopped"):
+            url = f"https://github.com/{self.gh.repo}/issues/{self.s['issue']}"
+            if self.s.get("pr"):
+                url = f"https://github.com/{self.gh.repo}/pull/{self.s['pr']}"
+            lines.append(f"Current task · {phase} · {url}")
+            if phase in ("review", "limit"):
+                try:
+                    report = self.gh.report(self.s["pr"], self.s["sha"])
+                except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
+                    report = None
+                    lines.append(
+                        "The reviewed PR head or its check report is unavailable. Refresh /status before merging."
+                    )
+                if report:
+                    self.save(
+                        "checks-refreshed",
+                        passed=report["ok"],
+                        table=report["table"],
+                        comment=report["comment"],
+                    )
+                    lines.extend(f"{a}  {b}" for a, b in report["table"])
+        if phase == "preview":
+            lines.append("Current task · awaiting approval")
+        return "\n".join(lines)
+
+    def message(self, message, *, paired=False):
         text = message.strip()
         cmd = text.casefold()
+        if cmd in ("/status", "status"):
+            try:
+                self.reconcile_closed()
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                pass
+            return self.status(paired)
+        self.reconcile_closed()
         s = self.s
         phase = s["phase"]
-        if cmd in ("/start", "/help", "/status", "status"):
-            return "Send a sandbox task." if phase == "idle" else self.status()
+        if cmd in ("/start", "/help"):
+            return "Send a sandbox task." if phase == "idle" else self.status(paired)
         if phase == "idle":
             if cmd in ("go", "merge", "close"):
                 return "Send a sandbox task first."
-            spec = rewrite(text, memory_dir=self.memory)
-            self.s = {"id": uuid.uuid4().hex, "attempt": 0, "base": self.base}
+            self.s = {
+                "id": uuid.uuid4().hex,
+                "attempt": 0,
+                "base": self.base,
+                "phase": "idle",
+                "last_update": s.get("last_update", -1),
+            }
+            try:
+                spec = rewrite(text, memory_dir=self.memory, gh=self.gh, ref=self.base)
+            except RequestError:
+                self.save("request-rejected")
+                raise
             self.save("spec-proposed", spec=spec, phase="preview")
             return (
                 render(spec)
@@ -175,7 +240,11 @@ class Tasks:
                 return self.advance()
             if cmd == "merge":
                 return "Review the spec and reply go or close."
-            spec = rewrite(text, s["spec"], self.memory)
+            try:
+                spec = rewrite(text, s["spec"], self.memory, gh=self.gh, ref=s["base"])
+            except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
+                self.save("draft-invalidated", phase="idle")
+                raise
             self.save("spec-revised", spec=spec)
             return render(spec) + "\n\nReply go or close."
         if phase in ("review", "stopped", "limit"):
@@ -193,7 +262,13 @@ class Tasks:
                 self.save("retry-limit", phase="limit")
                 return "Both retries have been used. Reply close or merge the checked PR, then start a new task."
             correction = public_text(text)
-            spec = rewrite(correction, s["spec"], self.memory)
+            spec = rewrite(
+                correction,
+                s["spec"],
+                self.memory,
+                gh=self.gh,
+                ref=f"perf/task-{s['issue']}",
+            )
             self.save(
                 "correction-received",
                 spec=spec,

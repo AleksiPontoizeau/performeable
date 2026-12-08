@@ -38,6 +38,17 @@ def emit(name, value):
         print(f"{name}={value}", file=out)
 
 
+def apply_checks(manifest, spec):
+    from spec import browser_rule
+
+    for case in manifest["checks"]["coverage"][0]["cases"].values():
+        for rule in spec["assertions"]:
+            if rule.get("match") in ("contains", "exact", "css", "attribute"):
+                case["expect"].append({"is": "visible", "selector": rule["selector"]})
+            case["expect"].append(browser_rule(rule))
+    manifest["checks"]["scope"][0]["allowed"] = list(spec["files"])
+
+
 def main():
     job = sys.argv[1]
     repo = os.environ["GITHUB_REPOSITORY"]
@@ -76,29 +87,15 @@ def main():
             spec, expected_base = approved_spec(gh, issue, int(attempt[1]))
             if expected_base != pull["base"]["ref"]:
                 raise ValueError("Unexpected task base")
-            spec = validate(spec)
+            spec = validate(spec, legacy=True)
             manifest = json.loads((ROOT / "perf-evals.task.json").read_text())
-            for case in manifest["checks"]["coverage"][0]["cases"].values():
-                for rule in spec["assertions"]:
-                    case["expect"].append(
-                        {"is": "visible", "selector": rule["selector"]}
-                    )
-                    case["expect"].append(
-                        {
-                            "is": "text"
-                            if rule.get("match") == "exact"
-                            else "contains-text",
-                            "selector": rule["selector"],
-                            "value": rule["contains"],
-                        }
-                    )
-            manifest["checks"]["scope"][0]["allowed"] = list(spec["files"])
+            apply_checks(manifest, spec)
             # Include originally approved paths for follow-up commits on the same branch.
             if int(attempt[1]):
                 for prior in range(int(attempt[1])):
                     earlier, _ = approved_spec(gh, issue, prior)
                     manifest["checks"]["scope"][0]["allowed"].extend(
-                        validate(earlier)["files"]
+                        validate(earlier, legacy=True)["files"]
                     )
             (ROOT / ".approved-task.json").write_text(json.dumps(manifest))
         return
