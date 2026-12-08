@@ -22,6 +22,7 @@ for pattern in (
     "weekly_review.sh",
     "scripts/weekly.py",
     "scripts/bot",
+    "scripts/guardrails.sh",
     "orchestrator/*.py",
     "perf-evals/*.py",
     "perf-evals/.python-version",
@@ -89,7 +90,7 @@ for name in sys.argv[1:] or jobs:
         sp.run(["launchctl", "bootout", domain + "/" + label], check=True)
     dirs = [
         Path(p).parent.as_posix()
-        for exe in ("gh", "codex", "uv")
+        for exe in ("gh", "codex", "uv", "node", "npm")
         if (p := shutil.which(exe))
     ]
     config = {

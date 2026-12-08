@@ -1,6 +1,5 @@
 """Single-owner task state machine. External transitions are persisted before submission."""
 
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
@@ -8,10 +7,11 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from zoneinfo import ZoneInfo
+from datetime import datetime, timezone
 
-from github import GitHub, ROOT
+from build_memory import record
 from capabilities import RequestError
+from github import ROOT, GitHub
 from spec import confirm, public_text, render, rewrite
 
 
@@ -53,15 +53,12 @@ class Tasks:
 
     def record_correction(self):
         s = self.s
-        path = self.memory / "corrections.md"
-        text = path.read_text() if path.exists() else "# Corrections\n"
-        marker = f"<!-- {s['id']}/{s['attempt']} -->"
-        if marker not in text:
-            day = datetime.now(ZoneInfo("Europe/Paris")).date()
-            text += f"\n{marker}\n- {day} · https://github.com/{self.gh.repo}/pull/{s['pr']} · {s['correction']}\n"
-            with tempfile.NamedTemporaryFile("w", dir=self.memory, delete=False) as out:
-                out.write(text)
-            os.replace(out.name, path)
+        record(
+            self.memory,
+            f"{s['id']}/{s['attempt']}",
+            f"https://github.com/{self.gh.repo}/pull/{s['pr']}",
+            s["correction"],
+        )
 
     def advance(self):
         s = self.s
