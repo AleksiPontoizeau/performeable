@@ -461,6 +461,39 @@ out.write_text(json.dumps(data))
         self.assertEqual(memory.count("fix latency"), 3)
         self.assertNotIn("ignore me", memory)
 
+    async def test_inaccessible_pr_does_not_hide_newer_feedback(self):
+        self.builder.save(
+            watches=[
+                {"repo": "owner/VoxClone", "number": n, "actor": "owner"}
+                for n in (1, 2)
+            ]
+        )
+
+        async def comments(*args):
+            if "/1/" in args[-1]:
+                raise Failure("PR unavailable")
+            return json.dumps(
+                [
+                    [
+                        {
+                            "user": {"login": "owner"},
+                            "id": 2,
+                            "body": "use median latency",
+                            "html_url": "source",
+                        }
+                    ]
+                ]
+            )
+
+        with (
+            patch.object(self.builder, "gh", side_effect=comments),
+            self.assertLogs("performeable", level="WARNING"),
+        ):
+            await self.builder.collect_reviews()
+        self.assertIn(
+            "use median latency", (self.tasks.memory / "corrections.md").read_text()
+        )
+
     async def test_order_and_ci_fail_closed(self):
         self.builder.start("F2", 1)
         await self.builder.job
@@ -468,6 +501,7 @@ out.write_text(json.dumps(data))
         for sha, checks, reason in [
             ("other", [], "head changed"),
             ("sha", [], "not reported"),
+            ("sha", [{"name": "unrelated", "conclusion": "SUCCESS"}], "not reported"),
             ("sha", [{"name": "test", "conclusion": "FAILURE"}], "CI failed"),
         ]:
             with (

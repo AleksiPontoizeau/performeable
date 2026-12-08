@@ -6,6 +6,7 @@ import plistlib
 import shutil
 import subprocess as sp
 import sys
+import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -111,5 +112,12 @@ for name in sys.argv[1:] or jobs:
         plistlib.dump(config, out)
     sp.run(["plutil", "-lint", str(path)], check=True)
     sp.run(["launchctl", "enable", domain + "/" + label], check=True)
-    sp.run(["launchctl", "bootstrap", domain, str(path)], check=True)
+    # bootout may return before launchd has released the previous registration.
+    for attempt in range(5):
+        loaded = sp.run(["launchctl", "bootstrap", domain, str(path)], capture_output=True, text=True)
+        if loaded.returncode == 0:
+            break
+        if attempt == 4 or "Bootstrap failed: 5:" not in loaded.stderr:
+            raise SystemExit(loaded.stderr.strip() or f"Could not load {label}.")
+        time.sleep(2)
     print("Loaded", label)

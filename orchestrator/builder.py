@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import os
 import re
 import signal
@@ -222,6 +223,7 @@ class Builder:
         )
         if plan.previous:
             await self.predecessor(repo, base_ref, plan.previous)
+        await self.collect_reviews()
         checkout.mkdir()
 
         async def git(*args):
@@ -588,14 +590,20 @@ Return what changed, how a reviewer can test it and open questions."""
                 f"pulls/{n}/comments",
                 f"pulls/{n}/reviews",
             ]:
-                pages = json.loads(
-                    await self.gh(
-                        "api",
-                        "--paginate",
-                        "--slurp",
-                        f"repos/{repo}/{route}?per_page=100",
+                try:
+                    pages = json.loads(
+                        await self.gh(
+                            "api",
+                            "--paginate",
+                            "--slurp",
+                            f"repos/{repo}/{route}?per_page=100",
+                        )
                     )
-                )
+                except (OSError, Failure, ValueError):
+                    logging.getLogger("performeable").warning(
+                        "PR feedback sync pending for %s/%s", repo, route
+                    )
+                    continue
                 for page in pages:
                     for item in page:
                         body = (item.get("body") or "").strip()
