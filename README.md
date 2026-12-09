@@ -1,6 +1,6 @@
 # Performeable
 
-Performeable turns recurring corrections into checks that run on a pull request. The Mac also measures correction frequency and runs a single-owner Telegram bot for a private landing-page sandbox.
+Performeable turns recurring corrections into checks that run on a pull request. The Mac also measures correction frequency and runs a single-owner Telegram bot for VoxClone feature builds and a private landing-page sandbox.
 
 Performeable saves corrections to recurring Codex work, turns them into regression tests, and compares revised instructions with the skill you use today. You approve each change. The CLI and the paired Telegram bot share the same workflow files.
 
@@ -150,3 +150,21 @@ To stop the Mac runner:
 ```
 
 [Codex non-interactive execution](https://learn.chatgpt.com/docs/non-interactive-mode) · [Telegram bot setup](https://core.telegram.org/bots/tutorial) · [GitHub workflow triggers](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+
+## Telegram repo builder for VoxClone
+
+Send `/build F1` in the paired private chat to build the first feature. `/status` shows the feature, step, attempt and last eval. `/stop` cancels the running process and keeps the checkout, its edits and its local step branches. Other messages use the existing sandbox workflow.
+
+Set `TARGET_REPO=/absolute/path/to/VoxClone` in the private bot `.env` or the bot environment. The Mac needs Node/npm, Git, an authenticated GitHub CLI with access to VoxClone, and a signed-in Codex CLI. The LaunchAgent needs a checkout it can read, e.g. `~/.local/share/performeable/VoxClone`. Run `./scripts/install-launchd bot` after installing the builder. The builder resolves the absolute Codex executable from PATH and uses high reasoning for implementation and review.
+
+The contract is `docs/MANIFESTO.md` in that checkout. Its Features section uses headings such as `### F1. Voice quality` and a multiline `Done when:` for each feature. Optional `### F1 / Task 1: …` briefs supply ordered steps with their own acceptance criteria. A feature without subtask briefs uses its own acceptance criterion as one step. The final step also checks the feature-wide criterion. The next feature requires its predecessor's merged, passing feature PR.
+
+Each build fetches the GitHub default branch into a fresh private checkout under `logs/builds/<run-id>/checkout`. It includes the pinned manifesto and writes `tasks/<feature-id>.md` in the feature branch. Each `feat/<id>-<step>` starts at the preceding checked commit. The controller runs the trusted guardrails against the cumulative diff, npm test, typecheck, lint, RLS tests and explicit step acceptance tests. It also runs VoxClone's full `npm run check` before publishing. Failed steps give Codex the diagnostic and stop after three attempts. Run `scripts/guardrails.sh <base-commit>` from a target checkout to check tracked and new files. It checks protected paths and provider config, then a separate read-only Codex review traces outbound DM calls and checks the actual acceptance tests. An inconclusive review fails the build.
+
+Only the final step branch is pushed. The bot opens a single draft PR, waits for GitHub checks on the tested SHA and reports the changes, test instructions, results and open questions. An interrupted or failed run retains the checkout path in `logs/build.json`. Build eval records live alongside the checkout in `evals.jsonl`. Failed evals and the authenticated GitHub user's PR conversation comments, inline comments and review bodies enter `memory/corrections.md`. The bot polls for feedback every two minutes. Later implementation prompts include up to five relevant patterns.
+
+Run the offline builder and sandbox regression suite with:
+
+```sh
+uv run --locked --project perf-evals --group telegram python -m unittest discover -s tests -p 'test_*.py'
+```
