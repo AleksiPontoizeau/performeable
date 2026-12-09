@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""CLI entry point. All model calls use the signed-in Codex plan."""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "orchestrator"))
+from improvement.cli import main
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    if sys.platform == "darwin" and (Path.home() / ".local/bin/codex").is_file():
+        os.environ["PATH"] = (
+            str(Path.home() / ".local/bin") + os.pathsep + os.environ.get("PATH", "")
+        )
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(f"perf: {exc}")
+    except KeyboardInterrupt:
+        sys.exit(130)

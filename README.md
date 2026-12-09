@@ -2,6 +2,66 @@
 
 Performeable turns recurring corrections into checks that run on a pull request. The Mac also measures correction frequency and runs a single-owner Telegram bot for a private landing-page sandbox.
 
+Performeable saves corrections to recurring Codex work, turns them into regression tests, and compares revised instructions with the skill you use today. You approve each change. The CLI and the paired Telegram bot share the same workflow files.
+
+## Teach a recurring workflow
+
+Install Python 3.10+ and sign in to the Codex CLI with your ChatGPT plan. The workflow runner uses the configured model and reasoning setting. The existing pull request and weekly correction checks are described below.
+
+```sh
+./scripts/perf init weekly-seo
+./scripts/perf run weekly-seo --input weekly-evidence.md
+./scripts/perf feedback weekly-seo RUN_ID "Compare two complete 28-day periods."
+./scripts/perf improve weekly-seo
+./scripts/perf show weekly-seo PROPOSAL_ID
+./scripts/perf approve weekly-seo PROPOSAL_ID
+```
+
+Replace the IDs with those printed by the preceding command. Supply a short evidence file from your review. `--expected-file corrected-report.md` on feedback supplies your own example. Praise and new tasks do not become corrections. Each correction records its source run and date. A regression test enters the suite only after the original output fails a property and a corrected example passes every property.
+
+A coordinator chooses one or two specialists for the input. They inspect the evidence in separate read-only Codex sessions. An author writes the report and a verifier checks it against the evidence and skill. The author gets one repair attempt. Run records contain the output, assignments and verification result.
+
+`perf eval` replays every case. `perf improve` reuses each case’s evidence and specialist findings for both skill versions. The author never receives the expected answer or the test properties. The score counts each property and the independent verification. A proposal needs at least one newly passing property and zero newly failing properties. One replay per version is a sample of model behavior. Review the diff and individual verdicts before approval. An edit to the active skill, eval suite or role configuration invalidates the approval. `perf rollback weekly-seo PROPOSAL_ID` restores the previous version while the approved revision is still active.
+
+### Connect your weekly SEO/GEO review
+
+Connect the folder that receives dated reports. The adapter reads the Search Console period header and whitelisted numeric rows. It treats GEO observations outside that extract as unavailable. Your original reports stay in their source folder.
+
+```sh
+./scripts/perf connect weekly-seo /path/to/weekly-reviews \
+  --glob '????-??-??/RELEVE.md' --seo-aggregates --future-only
+./scripts/perf cycle weekly-seo
+./scripts/perf watch weekly-seo --interval 300
+```
+
+Use `watch` for a foreground loop (Ctrl-C stops it). The installed Mac bot also checks connected workflows every five minutes. Each new or changed input runs once per content version. A failed verification can generate a verifier-sourced case. A changing suite triggers a new comparison and eligible proposals wait for approval. Three failed attempts pause an event. Fix the source or sign-in, then use `perf cycle weekly-seo --retry`. Use `perf disconnect weekly-seo` to stop following the source. Your existing SEO collection schedule remains responsible for creating the evidence.
+
+### Use Telegram
+
+Send `/perf` in your paired private chat. Send `/perf run <aggregate evidence>`, then `/perf go`. Reply to the run receipt with a correction and confirm with `/perf go`. Use `/perf improve` and confirm to benchmark it. `/perf status` lists recent runs and pending proposals. `/perf show PROPOSAL_ID` shows the scores and gives the local diff command. `/perf approve PROPOSAL_ID` applies the revision. `/perf rollback PROPOSAL_ID` restores its predecessor. Messages contain IDs, counts and verdicts. Full reports and diffs stay on your Mac.
+
+### Bring a different skill
+
+```sh
+./scripts/perf --workspace ./agent-work init release-notes --skill-from ./SKILL.md
+export PERF_WORKSPACE="$PWD/agent-work"
+./scripts/perf enqueue release-notes --input change-summary.md
+./scripts/perf cycle release-notes
+```
+
+The default Mac workspace is `~/Library/Application Support/Performeable/improvements`. Linux uses `~/.local/share/performeable/improvements`. Set `PERF_WORKSPACE` or pass `--workspace` before the command to choose a different location. On Telegram, `/perf use release-notes` selects an initialized workflow in the bot’s workspace. The installed entry point can also be linked into your PATH as `perf`.
+
+| Path in the workspace | Contents |
+| --- | --- |
+| `skills/<workflow>/` | Active `SKILL.md` and editable specialist descriptions in `workflow.json` |
+| `memory/<workflow>/` | Dated corrections with their source |
+| `evals/<workflow>/` | Inputs, original outputs, corrected examples, properties and calibration results |
+| `runs/<workflow>/` | Reports, individual verdicts, comparisons and both skill revisions |
+| `inbox/<workflow>/` | Queued task and feedback files |
+| `.performeable/` | Private source connection, queue state and delivery receipts |
+
+New workflow folders ignore private evidence in Git. Review cases before deliberately sharing them. Use `--json` before any CLI command to inspect its complete record.
+
 ## Run the evals
 
 Install Git and uv. CI uses uv 0.11.7, Python 3.12.13 and the versions in `perf-evals/uv.lock`, including Playwright 1.65.3. From a clean checkout run:

@@ -9,6 +9,7 @@ from telegram.ext import Application, MessageHandler, filters
 
 from capabilities import RequestError
 from engine import Tasks
+from improvement.telegram import install as install_workflows
 from settings import credentials
 
 
@@ -92,6 +93,7 @@ def application(token, owner, chat, tasks, request=None, background=True):
         builder = builder.request(request).get_updates_request(request)
     app = builder.build()
     app.add_handler(MessageHandler(filters.TEXT, on_text))
+    install_workflows(app, owner, chat, tasks.data, enabled=background)
     return app
 
 
