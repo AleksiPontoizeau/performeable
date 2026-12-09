@@ -156,7 +156,30 @@ class Files:
         }
 
     def cases(self):
-        return [data(p) for p in sorted(self.evals.glob("*.json"))]
+        cases = []
+        for path in sorted(self.evals.glob("*.json")):
+            case = data(path)
+            required = ("id", "input", "bad_output", "correction", "expected_output")
+            if (
+                not isinstance(case, dict)
+                or any(
+                    not isinstance(case.get(k), str) or not case[k].strip()
+                    for k in required
+                )
+                or "checks" not in case
+            ):
+                raise WorkflowError(
+                    f"{path.name} needs an ID, input, bad output, correction, expected output and checks."
+                )
+            memo = self.memory / (key(case["id"]) + ".md")
+            if memo.exists():
+                # Keep the frozen correction in the eval. A later human edit also enters the
+                # proposal context and invalidates a benchmark made against the older memory.
+                body = read(memo).split("\n\n", 2)[-1].strip()
+                if body != case["correction"].strip():
+                    case["current_memory"] = body
+            cases.append(case)
+        return cases
 
     def record(self, kind, value, rid=None):
         rid = key(rid) if rid else ident(kind)

@@ -180,7 +180,7 @@ class Workflow:
             changes = [
                 {
                     "input": c["input"],
-                    "feedback": c["correction"],
+                    "feedback": c.get("current_memory", c["correction"]),
                     "checks": c["checks"],
                     "observed": b,
                 }

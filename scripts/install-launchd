@@ -22,9 +22,6 @@ for pattern in (
     "weekly_review.sh",
     "scripts/weekly.py",
     "scripts/bot",
-    "scripts/perf",
-    "orchestrator/improvement/*.py",
-    "orchestrator/improvement/examples/weekly-seo/*",
     "orchestrator/*.py",
     "perf-evals/*.py",
     "perf-evals/.python-version",
@@ -35,6 +32,9 @@ for pattern in (
     "perf-evals/baseline.json",
     "perf-evals/history.csv",
     "perf-evals/classifier.lock.json",
+    "scripts/perf",
+    "orchestrator/improvement/*.py",
+    "orchestrator/improvement/examples/weekly-seo/*",
 ):
     for src in root.glob(pattern):
         dst = runtime / src.relative_to(root)

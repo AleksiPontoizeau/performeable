@@ -1,6 +1,7 @@
 """Private Telegram controls. Only local records contain evidence and full reports."""
 
 import asyncio
+import difflib
 import fcntl
 import json
 import logging
@@ -30,6 +31,17 @@ def summary(row):
             f"Passed {s['before']}/{s['total']} → {s['after']}/{s['total']}. "
             f"{len(s['regressions'])} regressions."
         )
+        if row.get("candidate"):
+            delta = list(
+                difflib.ndiff(
+                    row["active_skill"].splitlines(), row["candidate"].splitlines()
+                )
+            )
+            msg += f"\nSkill diff: +{sum(x.startswith('+ ') for x in delta)} / −{sum(x.startswith('- ') for x in delta)} lines."
+            for before, after in zip(row["baseline"][:6], row["replay"][:6]):
+                old = sum(c["pass"] for c in before["checks"])
+                new = sum(c["pass"] for c in after["checks"])
+                msg += f"\n{before['case']}: {old} → {new} of {len(after['checks'])}"
         if row.get("status") == "awaiting approval":
             msg += (
                 f"\nInspect the skill diff on your Mac with perf show {row['workflow']} {row['id']}."

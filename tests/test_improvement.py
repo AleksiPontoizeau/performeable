@@ -135,6 +135,21 @@ class Improvement(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "active skill changed"):
             self.w.promote(proposal["id"])
 
+    def test_editing_linked_memory_invalidates_the_benchmark(self):
+        feedback = self.corrected()
+        proposal = self.w.evaluate(True)
+        memo = self.w.f.memory / (feedback["case"] + ".md")
+        write(memo, read(memo) + "\nUse the revised terminology.")
+        with self.assertRaisesRegex(WorkflowError, "Cases or workflow configuration"):
+            self.w.promote(proposal["id"])
+        self.w.evaluate(True)
+        examples = [
+            facts["examples"]
+            for name, facts in self.model.calls
+            if name == "skill editor"
+        ]
+        self.assertIn("revised terminology", examples[-1][0]["feedback"])
+
     def test_model_change_requires_a_new_replay(self):
         self.corrected()
         proposal = self.w.evaluate(True)

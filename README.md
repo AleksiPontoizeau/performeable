@@ -1,5 +1,7 @@
 # Performeable
 
+Performeable turns recurring corrections into checks that run on a pull request. The Mac also measures correction frequency and runs a single-owner Telegram bot for a private landing-page sandbox.
+
 Performeable saves corrections to recurring Codex work, turns them into regression tests, and compares revised instructions with the skill you use today. You approve each change. The CLI and the paired Telegram bot share the same workflow files.
 
 ## Teach a recurring workflow

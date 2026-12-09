@@ -11,6 +11,8 @@ def properties(rules):
         )
     seen = set()
     for rule in rules:
+        if not isinstance(rule, dict):
+            raise WorkflowError("Each check needs a kind and a value.")
         kind, value = rule.get("kind"), rule.get("value")
         if (
             kind not in {"contains", "excludes", "rubric"}
