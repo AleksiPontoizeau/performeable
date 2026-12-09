@@ -1,0 +1,5 @@
+[
+  {"role":"Search measurement analyst","assignment":"Check period lengths, GSC metrics and whether comparisons are supported."},
+  {"role":"GEO evidence analyst","assignment":"Distinguish measured engine observations from missing panel data."},
+  {"role":"Indexing evidence analyst","assignment":"Separate eligibility, submission, crawl and confirmed index evidence."}
+]
